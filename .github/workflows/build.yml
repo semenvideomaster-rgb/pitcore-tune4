@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Virtual Mixer
 
 on:
   push:
@@ -9,47 +9,88 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
-
-      - name: Build
+      - name: Build APK
         shell: bash
         run: |
           set -o pipefail
           gradle assembleDebug --no-daemon 2>&1 | tee build.log
-
       - name: Report errors
         if: failure()
         shell: bash
         run: |
           MSG=$(grep -E "^e: |error:|What went wrong|Could not|> " build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::error title=BUILD::${MSG}"
-
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk VirtualMixer.apk
-
+          echo "::error title=ANDROID::${MSG}"
+      - run: cp app/build/outputs/apk/debug/app-debug.apk VirtualMixer.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: VirtualMixer-apk
+          name: apk
           path: VirtualMixer.apk
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build helper
+        run: |
+          set -o pipefail
+          dotnet publish helper/AppMixer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o helper/bin 2>&1 | tee helper.log
+      - name: Report helper errors
+        if: failure()
+        run: |
+          MSG=$(grep -E "error" helper.log | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=HELPER::${MSG}"
+      - name: Build installer
+        run: |
+          cp ../app/src/main/assets/index.html index.html
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --publish never 2>&1 | tee builder.log
+          ls dist
+      - name: Report installer errors
+        if: failure()
+        run: |
+          MSG=$(tail -30 builder.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=INSTALLER::${MSG}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: desktop/dist/VirtualMixer-Setup.exe
+
+  release:
+    needs: [ android, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: virtual-mixer-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: Virtual Mixer (сборка ${{ github.run_number }})
-          body: Скачайте VirtualMixer.apk на телефон и установите.
-          files: VirtualMixer.apk
+          body: "VirtualMixer.apk — Android, VirtualMixer-Setup.exe — Windows."
+          files: |
+            out/VirtualMixer.apk
+            out/VirtualMixer-Setup.exe
           make_latest: false

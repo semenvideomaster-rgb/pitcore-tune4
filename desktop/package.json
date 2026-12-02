@@ -1,0 +1,30 @@
+{
+  "name": "virtual-mixer",
+  "productName": "Virtual Mixer",
+  "version": "3.1.0",
+  "description": "10-канальный микшер программ и устройств с MIDI-синхронизацией",
+  "author": "Virtual Mixer",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.7.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.virtualmixer.desktop",
+    "productName": "Virtual Mixer",
+    "files": ["main.js", "preload.js", "index.html"],
+    "extraResources": [{ "from": "helper/bin", "to": "helper", "filter": ["AppMixer.exe"] }],
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Virtual Mixer",
+      "artifactName": "VirtualMixer-Setup.exe"
+    }
+  }
+}

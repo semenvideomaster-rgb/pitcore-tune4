@@ -35,7 +35,7 @@ header{display:flex;align-items:center;gap:8px 12px;padding:8px 12px;background:
 .strip.appch .krow{opacity:.28;pointer-events:none}.strip.appch .inm{visibility:hidden}
 .faders .strip .krow,.faders .strip .srow .inm{display:none}.faders .fz{min-height:220px}
 @media (max-height:560px){.strip.appch .krow{display:none}}
-.apptag{font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--ok);margin-top:-2px;display:none}.strip.appch .apptag{display:block}
+.apptag{position:absolute;top:10px;left:34px;right:22px;text-align:center;font-size:8px;font-weight:700;letter-spacing:.08em;color:var(--ok);display:none}.strip.appch .apptag{display:block}
 @keyframes blink{50%{opacity:.6}}
 .seg{display:flex;border:1px solid #000;border-radius:7px;overflow:hidden}
 .seg button{font-weight:700;font-size:12px;letter-spacing:.08em;color:#9aa1ac;background:#1b1e24;border:0;padding:8px 9px;cursor:pointer}
@@ -46,7 +46,7 @@ header{display:flex;align-items:center;gap:8px 12px;padding:8px 12px;background:
 .beats i.on.first{background:var(--hot);box-shadow:0 0 8px var(--hot)}
 main{flex:1;display:flex;gap:8px;padding:8px;align-items:stretch;flex-wrap:wrap}
 #strips{flex:1 1 600px;min-width:0;display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin;scrollbar-color:#333 transparent}
-.strip{flex:0 0 98px;position:relative;background:linear-gradient(180deg,#1c1f24,#131519);border:1px solid #000;border-radius:10px;padding:8px 5px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 3px 8px rgba(0,0,0,.5)}
+.strip{flex:1 0 98px;max-width:170px;position:relative;background:linear-gradient(180deg,#1c1f24,#131519);border:1px solid #000;border-radius:10px;padding:8px 5px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 3px 8px rgba(0,0,0,.5)}
 .strip::before{content:'';position:absolute;top:0;left:12px;right:12px;height:2px;border-radius:0 0 2px 2px;background:var(--hue);box-shadow:0 0 8px var(--hue)}
 .chh{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 2px}
 .chn{font-family:Orbitron;font-weight:900;font-size:14px;color:#e8ebf0}
@@ -213,6 +213,12 @@ select.out{width:100%;background:#05080a;color:#e5e7eb;border:1px solid #2a2e36;
     <li>Можно выбрать <b>«Весь экран»</b> со звуком системы: в канал придёт весь звук компьютера сразу (только в Chrome на Windows).</li>
   </ul>
 </div>
+  <div class="pcapp" style="display:none">
+  <h4>2. Программы на компьютере</h4>
+  <p>Всё, что выводит звук на компьютере (браузер, YouTube, Spotify, плеер, DAW, софт-синты, игры), появляется в списке канала в разделе <b>«звук (выход)»</b>. Программы, которые пишут с микрофона (Discord, Zoom, OBS, Telegram), стоят в разделе <b>«микрофон (вход)»</b>. Кнопка <b>AUTO</b> сама раскладывает звучащие программы по свободным каналам.</p>
+  <p>Фейдер, MUTE и SOLO меняют громкость программы в Windows. Индикатор показывает её уровень. Для программ с микрофоном фейдер меняет уровень микрофона, который получает эта программа. Эквалайзер и эффекты работают только на каналах с устройствами, на каналах программ они затемнены.</p>
+  <p>Когда закрываете микшер, всем программам возвращается обычная громкость.</p>
+  </div>
   <div class="andr" style="display:none">
   <h4>2. Приложения как каналы (YouTube, синтезаторы, драм-машины…)</h4>
   <p>В списке канала есть разделы <b>«звук (выход)»</b> (приложения, которые сейчас звучат) и <b>«микрофон (вход)»</b> (приложения, которые пишут с микрофона), а ниже все приложения. Фейдер, MUTE и SOLO меняют громкость этого приложения. Кнопка <b>AUTO</b> сама раскладывает звучащие приложения по свободным каналам. Эквалайзер и эффекты на каналах приложений Android не позволяет, их ручки затемнены.</p>
@@ -242,6 +248,8 @@ const el=(tag,cls,parent,html)=>{const e=document.createElement(tag);if(cls)e.cl
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dbg=db=>Math.pow(10,db/20);
 const NATIVE=!!window.AndroidMixer;
+const DESKTOP=!!window.DesktopMixer;
+const APPHOST=NATIVE||DESKTOP;
 const SANDBOX=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 function toast(t,ms=3200){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),ms)}
 const store={get(k,d){try{const v=localStorage.getItem('vmx.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('vmx.'+k,JSON.stringify(v))}catch(e){}}};
@@ -313,7 +321,7 @@ function updateMutes(){const any=CH.some(c=>c.solo);CH.forEach(c=>setP(c.mg.gain
 let pinkBuf=null;
 function makePink(){const len=ctx.sampleRate*4;pinkBuf=ctx.createBuffer(1,len,ctx.sampleRate);const d=pinkBuf.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926}}
 function stopSrc(c){
-  if(c.app){try{AndroidMixer.clearApp(c.app)}catch(e){}c.app=null}
+  if(c.app){hostClear(c.app);c.app=null}
   try{c.srcNode&&c.srcNode.disconnect()}catch(e){}
   try{c.split&&c.split.disconnect()}catch(e){}
   if(c.osc){try{c.osc.stop()}catch(e){}}
@@ -362,7 +370,7 @@ async function setSource(c,key){
       CH.forEach(o=>{if(o!==c&&o.app===pkg){stopSrc(o);o.srcKey='';o.sel.value='';paintStrip(o)}});
       c.app=pkg;if(!NAMES[c.i])setName(c,appLabel(pkg).slice(0,18));
       pushAppGains();
-      if(APPS.state!==3)toast('Чтобы фейдер управлял приложением, подключите Shizuku: кнопка 📱 вверху',5000);
+      if(NATIVE&&APPS.state!==3)toast('Чтобы фейдер управлял приложением, подключите Shizuku: кнопка 📱 вверху',5000);
     }else if(key==='tone'){
       const o=ctx.createOscillator();o.frequency.value=1000;const g=gain(dbg(-18));o.connect(g);o.start();c.osc=o;c.srcNode=g;
     }else if(key==='pink'){
@@ -386,9 +394,19 @@ function pollApps(){
   const sig=APPS.playing.map(a=>a.pkg).join()+'|'+APPS.recording.map(a=>a.pkg).join();
   if(sig!==APPS.sig){APPS.sig=sig;CH.forEach(c=>{if(document.activeElement!==c.sel)fillSelect(c)})}
 }
+function hostSetGain(k,g){try{if(NATIVE)AndroidMixer.setAppGain(k,g);else if(DESKTOP)DesktopMixer.cmd({cmd:'vol',key:k,v:g})}catch(e){}}
+function hostClear(k){try{if(NATIVE)AndroidMixer.clearApp(k);else if(DESKTOP)DesktopMixer.cmd({cmd:'clear',key:k})}catch(e){}}
+if(DESKTOP){DesktopMixer.onApps(s=>{let d;try{d=JSON.parse(s)}catch(e){return}const all=d.apps||[];
+  APPS.state=3;APPS.meters=true;const lv={};all.forEach(a=>lv[a.key]=a.peak);APPS.levels=lv;
+  const m=a=>({pkg:a.key,label:a.name});
+  APPS.playing=all.filter(a=>a.flow==='out'&&a.active).map(m);APPS.recording=all.filter(a=>a.flow==='in'&&a.active).map(m);
+  APPS.installed=all.filter(a=>!a.active).map(a=>({pkg:a.key,label:(a.flow==='in'?'🎙 ':'')+a.name}));
+  APPS.playSet=new Set(all.filter(a=>a.active).map(a=>a.key));
+  const sig=all.map(a=>a.key+(a.active?1:0)).join();if(sig!==APPS.sig&&CH.length){APPS.sig=sig;CH.forEach(c=>{if(document.activeElement!==c.sel)fillSelect(c)})}
+})}
 function pushAppGains(){
-  if(!NATIVE)return;const any=CH.some(c=>c.solo);
-  CH.forEach(c=>{if(!c.app||!c.fader)return;const g=(c.mute||(any&&!c.solo))?0:Math.min(1,posGain(c.fader.get()));try{AndroidMixer.setAppGain(c.app,g)}catch(e){}});
+  if(!APPHOST)return;const any=CH.some(c=>c.solo);
+  CH.forEach(c=>{if(!c.app||!c.fader)return;const g=(c.mute||(any&&!c.solo))?0:Math.min(1,posGain(c.fader.get()));hostSetGain(c.app,g)});
 }
 function appsClick(){
   if(APPS.state===0){toast('Запустите Shizuku (инструкция под кнопкой «?»)',5000);try{AndroidMixer.openShizuku()}catch(e){}return}
@@ -427,14 +445,14 @@ function fillSelect(c){
   const s=c.sel;if(!s)return;const cur=c.srcKey;
   let h='<option value="">— Пусто —</option>';
   if(S.inputs.length){h+='<optgroup label="Входы компьютера">';S.inputs.forEach((d,k)=>{h+=`<option value="dev:${d.deviceId}">🎤 ${(d.label||('Вход '+(k+1))).replace(/</g,'&lt;')}</option>`});h+='</optgroup>'}
-  if(NATIVE){
+  if(APPHOST){
     const o=(a,ic)=>`<option value="app:${a.pkg}">${ic} ${a.label.replace(/</g,'&lt;')}</option>`;
     const shown=new Set();
     h+='<optgroup label="Приложения: звук (выход)">'+(APPS.playing.length?APPS.playing.map(a=>{shown.add(a.pkg);return o(a,'🔊')}).join(''):'<option disabled>— сейчас ничего не звучит —</option>')+'</optgroup>';
     if(APPS.recording.length)h+='<optgroup label="Приложения: микрофон (вход)">'+APPS.recording.filter(a=>!shown.has(a.pkg)).map(a=>{shown.add(a.pkg);return o(a,'🎙')}).join('')+'</optgroup>';
-    if(APPS.installed.length)h+='<optgroup label="Все приложения">'+APPS.installed.filter(a=>!shown.has(a.pkg)).map(a=>o(a,'📱')).join('')+'</optgroup>';
+    if(APPS.installed.length)h+='<optgroup label="'+(DESKTOP?'Другие программы со звуком':'Все приложения')+'">'+APPS.installed.filter(a=>!shown.has(a.pkg)).map(a=>o(a,'📱')).join('')+'</optgroup>';
   }
-  if(!NATIVE)h+='<optgroup label="Приложения"><option value="screen">🖥 Вкладка / окно / экран…</option></optgroup>';
+  if(!APPHOST)h+='<optgroup label="Приложения"><option value="screen">🖥 Вкладка / окно / экран…</option></optgroup>';
   h+='<optgroup label="Тест"><option value="tone">〰 Тон 1 кГц</option><option value="pink">〰 Розовый шум</option></optgroup>';
   s.innerHTML=h;s.value=cur;if(s.value!==cur&&cur){s.add(new Option('● активный источник',cur));s.value=cur}
 }
@@ -684,6 +702,7 @@ $('#pwrbtn').onclick=async()=>{
   try{
     ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive',sampleRate:48000});await ctx.resume();
     buildMaster();for(let i=0;i<10;i++)makeCh(i);
+    if(DESKTOP){$('#autoBtn').style.display='';$('#autoBtn').onclick=autoAssign;document.querySelectorAll('#helpm .desk').forEach(e=>e.style.display='none');document.querySelectorAll('#helpm .pcapp').forEach(e=>e.style.display='block')}
     if(NATIVE){$('#appsBtn').style.display='';$('#autoBtn').style.display='';$('#appsBtn').onclick=appsClick;$('#autoBtn').onclick=autoAssign;
       try{APPS.installed=JSON.parse(AndroidMixer.installedApps())}catch(e){}
       setInterval(pollApps,1000);setTimeout(pollApps,300)}
