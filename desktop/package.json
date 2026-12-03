@@ -1,7 +1,7 @@
 {
   "name": "virtual-mixer",
   "productName": "Virtual Mixer",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "10-канальный микшер программ и устройств с MIDI-синхронизацией",
   "author": "Virtual Mixer",
   "main": "main.js",

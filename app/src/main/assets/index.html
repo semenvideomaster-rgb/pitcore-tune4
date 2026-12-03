@@ -346,14 +346,14 @@ function explain(e){
 const AUDIO_C={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2},sampleRate:{ideal:48000}};
 async function setSource(c,key){
   stopSrc(c);c.srcKey=key;
-  if(!key){paintStrip(c);return}
+  if(!key){if(c.autoName||!NAMES[c.i]){setName(c,'CH '+(c.i+1));c.autoName=false}paintStrip(c);return}
   try{
     if(key.startsWith('dev:')){
       const id=key.slice(4);
       c.stream=await navigator.mediaDevices.getUserMedia({audio:Object.assign({deviceId:{exact:id}},AUDIO_C)});
       c.srcNode=ctx.createMediaStreamSource(c.stream);
       const d=S.inputs.find(x=>x.deviceId===id);
-      if(!NAMES[c.i]&&d&&d.label)setName(c,shortName(d.label));
+      if((!NAMES[c.i]||/^CH \d+$/.test(NAMES[c.i]))&&d&&d.label){setName(c,shortName(d.label));c.autoName=true}
       if(!S.inputs.some(x=>x.label))refreshDevices();
     }else if(key==='screen'){
       if(!navigator.mediaDevices.getDisplayMedia)throw{name:'NotSupported',message:'Этот браузер не умеет захватывать звук вкладки. Используйте Chrome или Edge.'};
@@ -368,7 +368,7 @@ async function setSource(c,key){
     }else if(key.startsWith('app:')){
       const pkg=key.slice(4);
       CH.forEach(o=>{if(o!==c&&o.app===pkg){stopSrc(o);o.srcKey='';o.sel.value='';paintStrip(o)}});
-      c.app=pkg;if(!NAMES[c.i])setName(c,appLabel(pkg).slice(0,18));
+      c.app=pkg;if(!NAMES[c.i]||/^CH \d+$/.test(NAMES[c.i])||c.autoName){setName(c,appLabel(pkg).slice(0,18));c.autoName=true;NAMES[c.i]='';store.set('names',NAMES)}
       pushAppGains();
       if(NATIVE&&APPS.state!==3)toast('Чтобы фейдер управлял приложением, подключите Shizuku: кнопка 📱 вверху',5000);
     }else if(key==='tone'){
@@ -404,9 +404,10 @@ if(DESKTOP){DesktopMixer.onApps(s=>{let d;try{d=JSON.parse(s)}catch(e){return}co
   APPS.playSet=new Set(all.filter(a=>a.active).map(a=>a.key));
   const sig=all.map(a=>a.key+(a.active?1:0)).join();if(sig!==APPS.sig&&CH.length){APPS.sig=sig;CH.forEach(c=>{if(document.activeElement!==c.sel)fillSelect(c)})}
 })}
+function appGain(c,any){if(!c.fader)return 0;const m=M.fader?posGain(M.fader.get()):1;return (c.mute||(any&&!c.solo))?0:Math.min(1,posGain(c.fader.get())*m)}
 function pushAppGains(){
   if(!APPHOST)return;const any=CH.some(c=>c.solo);
-  CH.forEach(c=>{if(!c.app||!c.fader)return;const g=(c.mute||(any&&!c.solo))?0:Math.min(1,posGain(c.fader.get()));hostSetGain(c.app,g)});
+  CH.forEach(c=>{if(!c.app)return;hostSetGain(c.app,appGain(c,any))});
 }
 function appsClick(){
   if(APPS.state===0){toast('Запустите Shizuku (инструкция под кнопкой «?»)',5000);try{AndroidMixer.openShizuku()}catch(e){}return}
@@ -499,7 +500,7 @@ function buildStrip(c){
   c.sigLed=leds.children[0];c.pkLed=leds.children[1];
   c.nameEl=el('div','cname',s);c.nameEl.contentEditable='true';c.nameEl.spellcheck=false;c.nameEl.textContent=c.name;c.nameEl.title='Нажмите, чтобы переименовать';
   c.nameEl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();c.nameEl.blur()}});
-  c.nameEl.addEventListener('blur',()=>{const t=c.nameEl.textContent.trim().slice(0,18)||('CH '+(i+1));c.name=t;c.nameEl.textContent=t;NAMES[i]=t;store.set('names',NAMES)});
+  c.nameEl.addEventListener('blur',()=>{const t=c.nameEl.textContent.trim().slice(0,18)||('CH '+(i+1));if(t!==c.name){c.autoName=false;NAMES[i]=/^CH \d+$/.test(t)?'':t;store.set('names',NAMES)}c.name=t;c.nameEl.textContent=t});
   el('div','apptag',s,'ПРИЛОЖЕНИЕ');
   const sr=el('div','srow',s);
   c.sel=el('select','src',sr);fillSelect(c);c.sel.onchange=()=>setSource(c,c.sel.value);
@@ -537,7 +538,7 @@ function paintStrip(c){if(c.el){c.el.style.opacity=c.srcKey?1:.78;c.el.classList
 
 function buildUI(){
   CH.forEach(buildStrip);CH.forEach(paintStrip);
-  M.fader=fader($('#mfz'),{id:'m.fader',label:'MASTER',def:.75,onChange:v=>{setP(M.fad.gain,posGain(v));$('#mdb').textContent=fmtDb(posDb(v))}});
+  M.fader=fader($('#mfz'),{id:'m.fader',label:'MASTER',def:.75,onChange:v=>{setP(M.fad.gain,posGain(v));$('#mdb').textContent=fmtDb(posDb(v));pushAppGains()}});
   $('#mfz').querySelector('.meter').remove();
   const fk=$('#fxk');
   knob(fk,{id:'fx.rev',label:'REV',def:.7,color:'var(--fx)',onChange:v=>setP(FX.revRet.gain,v*1.2),fmt:v=>Math.round(v*100)+'%'});
@@ -654,7 +655,8 @@ function frame(){
     c.fader.meter.style.height=(100-c.mv*100)+'%';c.fader.hold.style.top=(100-c.hold*100)+'%';
     c.sigLed.classList.toggle('on',pk>.003);if(pk>.89)c.pkT=now;c.pkLed.classList.toggle('on',now-(c.pkT||0)<600);
   }
-  const L=lvl(M.anL,mbuf),R=lvl(M.anR,mbuf);
+  let L=lvl(M.anL,mbuf),R=lvl(M.anR,mbuf);
+  if(APPHOST){const any=CH.some(c=>c.solo);let am=0;for(const c of CH){if(c.app){const p=(APPS.levels[c.app]||0)*appGain(c,any);if(p>am)am=p}}if(am>L)L=am;if(am>R)R=am}
   M.mL=Math.max(dbPct(L),(M.mL||0)-.02);M.mR=Math.max(dbPct(R),(M.mR||0)-.02);
   $('#mL i').style.height=(100-M.mL*100)+'%';$('#mR i').style.height=(100-M.mR*100)+'%';
   if(Math.max(L,R)>.98)clipT=now;$('#clipled').classList.toggle('on',now-clipT<400);
